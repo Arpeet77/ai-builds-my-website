@@ -1,58 +1,45 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# AI Builds My Website
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel + MySQL app. A business owner gives what they have (name + city, social links, a Google Business link, PDFs / price lists / photos). The app reads it, searches for matching businesses, extracts facts, asks about anything unclear, uses AI to write the site, lets the owner edit / regenerate a section, and publishes it at a public URL (`/s/{slug}`).
 
-## About Laravel
+**Golden rule: never invent facts. If unsure, ask the user.** See [DECISIONS.md](DECISIONS.md) for how that is enforced.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## How it works
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+1. **Inputs**: business name, city, website/social links, Google Maps/Business link, files (PDF, TXT/CSV/MD, photos).
+2. **Read**: websites (plus up to 3 about/contact/menu pages), PDFs (`smalot/pdfparser`), text files. Social sites and JS-only pages that block scraping are marked `blocked`, never guessed.
+3. **Search**: with no website/listing given, the app searches OpenStreetMap (Nominatim) and Bing results filtered by name. Several matches means a question ("which one is yours?").
+4. **Extract facts**: rules (JSON-LD, `tel:`/`mailto:` links, labelled lines, price lines) plus Gemini. Every fact stores an exact quote from its source. Facts whose quote is not really in the source are dropped.
+5. **Questions**: sources disagree (two phones), address outside the city, a blocked source, a missing phone/email/address, several same-name businesses. The owner answers by choosing an option or typing the right value. Unanswered conflicts stay off the site.
+6. **Generate**: Gemini writes hero, about and service blurbs from confirmed facts only. Contact details, hours and prices are printed straight from the facts table. A guard rejects copy containing numbers, emails or links that no fact supports, retries once, then falls back to plain wording.
+7. **Edit / regenerate / publish**: edit any section, regenerate one section with an instruction, publish or unpublish. Section versions are stored.
+8. Everything (projects, sources, facts, questions, sections, versions) is stored in MySQL.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Run it
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Requirements: PHP 8.3+, Composer, MySQL 8 / MariaDB 10.6+.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+cp .env.example .env
+php artisan key:generate
+# create the database and user from .env, then:
+php artisan migrate
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Open http://127.0.0.1:8000. Add `GEMINI_API_KEY` to `.env` for AI wording (free key at https://aistudio.google.com/apikey). Without a key the app still runs in no-AI mode.
 
-## Contributing
+No API keys are in this repo. `.env` is git-ignored.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Tests
 
-## Code of Conduct
+```bash
+php artisan test
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Covers the invention guard, quote verification, conflict questions, SSRF protection and publishing.
 
-## Security Vulnerabilities
+## Demo data
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+`sample-data/theobroma-price-list-DEMO.pdf` is a **synthetic** price list with a made-up phone number, used only to demonstrate a source conflict. It is not real business data.
